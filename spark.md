@@ -34,4 +34,4 @@ MapReduce是细粒度资源申请，当提交application的时候，task执行�
 3.sparkcontext构建成dag图，将dag图分解成stage。并把taskset发送给task scheduler。executor向sc申请task。
 4.task scheduler将task发放给executor运行同时sc将应用程序代码发放给executor。
 5.task在execurot上运行，运行完比释放所有资源。
-![](https://github.com/alvis147/interview/blob/main/image/spark-processor.jpg)
+![spark-process](image/spark-processor.jpg)
