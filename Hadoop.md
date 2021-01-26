@@ -32,6 +32,15 @@ client首先通过DistributedFileSystem的create方法指明一个预创建的�
 同事，dfsoutputsreamer也维护着另一个中间队列-确认队列，确认队列中的包 只有在管道中的所有dn确认后才会移出确认队列。如果某个dn在写数据的时候挂掉了，将会执行：管道线关闭，所有确认队列上的数据被挪到数据队列的首部重新发送，确保管道中宕掉的dn下流的dn不会因为前者丢失数据包。 在正常运行的dn上的当前blcok做一个标志，这样宕掉的dn重启后，nm知道该dn上哪个block是刚才留下的局部损坏block，从而把它删除。
 已经当掉的dn被移除，未写完的block其他数据继续写入到其他正常运行的dn中，此时nm知道这个block处于备份不足的状态，会安排一个新的replica。 只要有1个（默认最小）副本创建，就认为创建成功了。其余的副本会在后续异步创建。
 写完数据后，client调用close方法，flush掉所有剩下的package到pipeline中。 等待这些package确认成功后，通知nn写入文件成功。
+![](https://github.com/alvis147/interview/blob/main/image/hadoop/hdfs-write.png)
+
+1.客户端通过调用 DistributedFileSystem 的create方法，创建一个新的文件。
+2.DistributedFileSystem 通过 RPC（远程过程调用）调用 NameNode，去创建一个没有blocks关联的新文件。创建前，NameNode 会做各种校验，比如文件是否存在，客户端有无权限去创建等。如果校验通过，NameNode 就会记录下新文件，否则就会抛出IO异常。
+3.前两步结束后会返回 FSDataOutputStream 的对象，和读文件的时候相似，FSDataOutputStream 被封装成 DFSOutputStream，DFSOutputStream 可以协调 NameNode和 DataNode。客户端开始写数据到DFSOutputStream,DFSOutputStream会把数据切成一个个小packet，然后排成队列 data queue。
+4.DataStreamer 会去处理接受 data queue，它先问询 NameNode 这个新的 block 最适合存储的在哪几个DataNode里，比如重复数是3，那么就找到3个最适合的 DataNode，把它们排成一个 pipeline。DataStreamer 把 packet 按队列输出到管道的第一个 DataNode 中，第一个 DataNode又把 packet 输出到第二个 DataNode 中，以此类推。
+5.DFSOutputStream 还有一个队列叫 ack queue，也是由 packet 组成，等待DataNode的收到响应，当pipeline中的所有DataNode都表示已经收到的时候，这时akc queue才会把对应的packet包移除掉。
+6.客户端完成写数据后，调用close方法关闭写入流。
+7.DataStreamer 把剩余的包都刷到 pipeline 里，然后等待 ack 信息，收到最后一个 ack 后，通知 DataNode 把文件标示为已完成。
 
 ## 4.yarn的资源调度
 client向rm申请资源，rm启动一个container，container中运行一个applicationManager。applicationManager找一个nm启动application master，计算任务需要的资源，app master 向 appmanager申请资源，rm 的 scheduler将资源封装后发给app master，app master 再分配到各个nm，各个nm收到资源后开始执行task，task将执行结果反馈给app master，app master再将结果反馈给app manager。
