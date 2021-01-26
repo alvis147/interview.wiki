@@ -53,6 +53,15 @@ client向rm申请资源，rm启动一个container，container中运行一个appl
 map端的shuffle。map端处理输入数据后产生中间结果。这个中间结果先写到内存缓冲区中（一个默认100m的字节数组）写入的过程中会进行分区（partition），写入数据达到阈值时，会将溢出的数据写到磁盘，这个过程是spill，写入前根据key进行sort和combine。整个map任务完成溢出写之后，对磁盘中所有的临时文件进行归并（merge）生成最终的输出文件。这个merge是吧spril文件中相同的partion合并，并再次sort。
 reduce端的shuffle操作，就是不断的拉取当前job里每个map任务的结果，通过merge操作合并成一个分区相同的大文件。按照key进行sort，然后分组，分完组交给reduce处理。
 
+mapreduce中，map阶段处理的数据如何传递给reduce阶段，是mapreduce框架中最关键的一个流程，这个流程就叫shuffle。shuffle: 洗牌、发牌——（核心机制：数据分区，排序，缓存）。具体来说：就是将maptask输出的处理结果数据，分发给reducetask，并在分发的过程中，对数据按key进行了分区和排序。
+
+详细流程：
+1、 maptask收集我们的map()方法输出的kv对，放到内存缓冲区中。2、 从内存缓冲区不断溢出本地磁盘文件，可能会溢出多个文件。3、 多个溢出文件会被合并成大的溢出文件。4、 在溢出过程中，及合并的过程中，都要调用partitoner进行分组和针对key进行排序。5、 reducetask根据自己的分区号，去各个maptask机器上取相应的结果分区数据。6、 reducetask会取到同一个分区的来自不同maptask的结果文件，reducetask会将这些文件再进行合并（归并排序）。7、 合并成大文件后，shuffle的过程也就结束了，后面进入reducetask的逻辑运算过程（从文件中取出一个一个的键值对group，调用用户自定义的reduce()方法）。
+
+Shuffle中的缓冲区大小会影响到mapreduce程序的执行效率，原则上说，缓冲区越大，磁盘io的次数越少，执行速度就越快。缓冲区的大小可以通过参数调整, 参数：io.sort.mb 默认100M
+
+MR比较慢的原因就是比较多的磁盘的输出，其次就是有大量的排序（默认是有排序的，排序的目的是为了分区和分组）
+
 ## 6.mr中map和redice的个数
 task的map数量由splitSize来决定的
 goalSize = totalSize / mapred.map.tasks(用户配置的map数量，没配置的话默认是1)
