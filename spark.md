@@ -24,13 +24,18 @@ faltmap = map + flatten
 多线程模型，每个worker节点运行一个或多个executor服务，每个task作为线程运行在executor中，task间可共享资源
 
 **速度方面**：spark把中间计算结果存放在内存中，减少迭代过程中的数据落地，能够实现数据高效共享，迭代运算效率高；当然也有部分计算基于磁盘，比如Shuffle，但是其大量Transformation操作，比如单纯的map或者filter等操作可以直接基于内存进行pipeline操作。mapreduce中的计算中间结果是保存在磁盘上的，产生了大量的I/O操作,效率很低。
+
 **容错方面**：spark容错性高，因为支持DAG(有向无环图)图的分布式，也叫spark有血缘机制，在计算过程中如果出现问题造成数据丢失,系统不用重新计算,只需要根据血缘关系找到最近的中间过程数据进行计算,而且基于内存的中间数据存储增加了再次使用的读取的速度
+
 **功能**：hadoop只提供了map和reduce两种操作，spark提供的操作类型有很多，大致分为转换和行动操作两大类。转换操作包括：map,filter,flatmap,sample,groupbykey,reducebykey,union,join,cogroup,mapvalues,sort,partitionby等多种操作，行动操作包括：collect,reduce,lookup和save等操作。此外spark还提供了一系列技术组件，可以一站式的完成大数据领域的离线批处理
 
-有一个误区，Spark 是基于内存的计算，所以快，这不是主要原因，要对数据做计算，必然得加载到内存，Hadoop 也是如此，只不过 Spark 支持将需要反复用到的数据给 Cache 到内存中，减少数据加载耗时，所以 Spark 跑机器学习算法比较在行。
+**有一个误区，Spark 是基于内存的计算，所以快，这不是主要原因**，要对数据做计算，必然得加载到内存，Hadoop 也是如此，只不过 Spark 支持将需要反复用到的数据给 Cache 到内存中，减少数据加载耗时，所以 Spark 跑机器学习算法比较在行。
 
 spark是粗粒度资源申请，也就是当提交spark application的时候，application会将所有的资源申请完毕，如果申请不到资源就等待，如果申请到资源才执行application，task在执行的时候就不需要自己去申请资源，task执行快，当最后一个task执行完之后task才会被释放。优点是执行速度快，缺点是不能使集群得到充分的利用
 MapReduce是细粒度资源申请，当提交application的时候，task执行时，自己申请资源，自己释放资源，task执行完毕之后，资源立即会被释放，task执行的慢，application执行的相对比较慢。优点是集群资源得到充分利用，缺点是application执行的相对比较慢。
+
+hadoop的一个作业是一个job。job分为map task和reduce task，每个task都是在自己的进程中运行的。当task结束时，进程也就结束了。
+spark用户提交的任务是一个applciation，对应一个sparkcontext，app中存在多个job。每触发一次action操作就会产生一个job。这些job可以并行或者串行执行。每个job中有多个stage，stage是shuffle过程中DAGscheduler通过rdd之间的依赖关系划分job而来。每个stage里有多个task，组成taskset 由taskScheduler分发到各个executor中执行。executor的生命周期和app是一样的，即使没有job运行也是存在的，所以task可以快速启动读取内存进行计算。
 
 ## 4.Spark任务执行流程
 1.构建spark application的运行环境（启动sparkcontext），sparkcontext向资源管理器（如yarn）注册并申请运行executor资源
@@ -79,3 +84,14 @@ Shuffle write由于不要求数据有序，shuffle write 的任务很简单：�
 查看具体的yarn container日志，没有 java heap oom 相关的日志，所以应该不是heap内存不足导致的，所以调整调大 spark.yarn.executor.memoryOverhead。
 spark.yarn.executor.memoryOverhead 时 堆外内存，是jvm自身的开销，当大量shuffle时，可能会不足。
 此外，调用了rdd persist进行 rdd复用，unpersist的时候是异步的，也就不等待删除缓存，就继续执行，容易造成垃圾回收缓慢，内存不够用的情况。所以改成了 unpersist (blocking = true)
+
+## 9.简单说一下hadoop和spark的shuffle过程
+hadoop：map端保存分片数据，通过网络收集到reduce端
+spark：spark的shuffle实在dagscheduler划分stage的时候产生的。taskschedule要分发stage到各个worker的executor，减少shuffle可以提高性能
+
+## 10.partition和block的关联
+hdfs中的block是分布式存储的最小单元，等分，可以设置冗余，这样设计有一部分磁盘空间的浪费，但是争气的block大小，便于快速找到、读取对应的内容
+spark中的partition是rdd的最小单元，rdd是由分布在各个节点上的partition组成的
+partition是指的spark在计算过程中，生产的数据在计算空间内的最小单元。
+同一份数据（rdd）的partition大小不一，数量不定，是根据applicaiton里的算子和最初读入的数据分块数量决定
+block位于存储空间，partition位于计算空间。是从2个不同的角度去看数据
