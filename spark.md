@@ -40,9 +40,12 @@ MapReduce是细粒度资源申请，当提交application的时候，task执行�
 从大方向来说，Spark 算子大致可以分为以下两类:
 Transformation 变换/转换算子：这种变换并不触发提交作业，完成作业中间过程处理。延迟计算，需要等到有 Action 操作的时候才会真正触发运算。
 Action 行动算子：这类算子会触发 SparkContext 提交 Job 作业。
+
 https://blog.csdn.net/dream0352/article/details/62229977
+
 从小方向来说，Spark 算子大致可以分为以下三类:
 1）Value数据类型的Transformation算子，这种变换并不触发提交作业，针对处理的数据项是Value型的数据。
 > 输入分区与输出分区一对一型：map flatmap mapPartitions 
+
 2）Key-Value数据类型的Transfromation算子，这种变换并不触发提交作业，针对处理的数据项是Key-Value型的数据对。
 3）Action算子，这类算子会触发SparkContext提交Job作业。
