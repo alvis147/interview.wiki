@@ -1,0 +1,42 @@
+## 1.简述一下hadoop的mapreduce编程模型
+首先map task从本地文件系统读取数据，转换成key-value形式的键值对集合，使用的是hadoop内置的数据类型
+将键值对集合输入mapper进行业务处理过程，将其转换成需要的key-value再输出
+然后进行一个partition分区操作，默认使用的是hashpartiton，自定义分区的话重写getpartition方法
+之后会对key进行sort排序，grouping分组操作将相同key的value合并分组输出
+之后进行一个combine归约操纵，其实就是一个本地段的reduce预处理，以减小后面shuffle和reducer的工作量
+reudce task会通过网络将各个数据收集进行reduce处理
+最后将数据保存或者显示，结束整个job
+
+## 2.hadoop的架构
+namenode管理文件系统的命名空间。命名空间树缓存在RAM，并持久化到fsimage本地文件中。edits日志记录打开、关闭等操作文件或目录的操作。
+
+对于非ha集群。一个namenode和一个second namenode。当到达创建检查点时间或者edits日志大小达到限制，就开始创建检查点。（也可以在安全模式用savenamespace命令）
+创建检查点的过程。首先snn请求nn停止使用edits文件。暂时将新的写操作记录到一个新的问题。然后获取nn上的fsimage和edits文件。snn将fsimage载入内存，执行edites中的操作，创建新的fsimage。snn将新的fsimage发给nn。nn用新接收的fsimage替换旧的，用最开始写的新edits文件替换旧的。更新检查点时间。
+
+对于ha集群，一个active nn和一个standby namenode。 dn会将心跳和block汇报信息同时发给两个nn。dn直接收来在active nn的文件读写操作指令。为了保证两个nn状态同步， 他们都与journalnode进程单独通信。当active nn执行任何命名空间修改时，都会持久化的记录到jn中。snn可以从jn中读取。发生故障转移时，snn将确保将自己变更为active之前已经从jn读取所有编辑内容。jn是奇数个。zk负责保证在active nn失效时，转换状态。
+
+## 3.hdfs的读写流程
+**读流程**
+client通过filesystem对象的open方法打开要读取的文件。这个方法通过rpc调用namenode，获得每个文件的起止位置。对于每一个块，返回改块副本的datanode，根据与客户端的距离（网络拓扑结构）排序。远程调用返回一个支持文件定位的输入流对象 给客户端。 client对这个输入流调用read方法，连接最近的datanode，反复调用read方法将数据传到客户端。这样namenode只需要响应位置的请求（存储在内存中，非常高效）
+**写流程：**
+client首先通过DistributedFileSystem的create方法指明一个预创建的文件的文件名。distributefilesystem再通过RPC调用向namenode申请创建一个新文件。nn检查是否存在同名文件以及权限，检查通过为该文件创建一个新的记录。返回一个fsdataoutputstream供客户端写入数据。这个流封装了一个dfsoutputstream用于处理nm和dn之间的通信。 客户段写数据的时候，dfsoutputstream将写入的数据分成包，放入一个中间队列，datastreamer从队列中取数据，同时向nn申请一个新的block来存放以及获取的数据，nn选择一系列合适的datanode构成一个管道线（pipeline）。datastreamer将数据流式的写入管道中的第一个dn，第一个dn再吧数据转到第二个。
+同事，dfsoutputsreamer也维护着另一个中间队列-确认队列，确认队列中的包 只有在管道中的所有dn确认后才会移出确认队列。如果某个dn在写数据的时候挂掉了，将会执行：管道线关闭，所有确认队列上的数据被挪到数据队列的首部重新发送，确保管道中宕掉的dn下流的dn不会因为前者丢失数据包。 在正常运行的dn上的当前blcok做一个标志，这样宕掉的dn重启后，nm知道该dn上哪个block是刚才留下的局部损坏block，从而把它删除。
+已经当掉的dn被移除，未写完的block其他数据继续写入到其他正常运行的dn中，此时nm知道这个block处于备份不足的状态，会安排一个新的replica。 只要有1个（默认最小）副本创建，就认为创建成功了。其余的副本会在后续异步创建。
+写完数据后，client调用close方法，flush掉所有剩下的package到pipeline中。 等待这些package确认成功后，通知nn写入文件成功。
+
+## 4.yarn的资源调度
+client向rm申请资源，rm启动一个container，container中运行一个applicationManager。applicationManager找一个nm启动application master，计算任务需要的资源，app master 向 appmanager申请资源，rm 的 scheduler将资源封装后发给app master，app master 再分配到各个nm，各个nm收到资源后开始执行task，task将执行结果反馈给app master，app master再将结果反馈给app manager。
+这样的结构就是资源双层调度模型，一层yarn实现，一层是具体的工作引擎实现，这样便于yarn和应用实现、优化、升级自己的调度策略
+
+## 5.mr的shuffle
+map端的shuffle。map端处理输入数据后产生中间结果。这个中间结果先写到内存缓冲区中（一个默认100m的字节数组）写入的过程中会进行分区（partition），写入数据达到阈值时，会将溢出的数据写到磁盘，这个过程是spill，写入前根据key进行sort和combine。整个map任务完成溢出写之后，对磁盘中所有的临时文件进行归并（merge）生成最终的输出文件。这个merge是吧spril文件中相同的partion合并，并再次sort。
+reduce端的shuffle操作，就是不断的拉取当前job里每个map任务的结果，通过merge操作合并成一个分区相同的大文件。按照key进行sort，然后分组，分完组交给reduce处理。
+
+## 6.mr中map和redice的个数
+task的map数量由splitSize来决定的
+goalSize = totalSize / mapred.map.tasks(用户配置的map数量，没配置的话默认是1)
+minSize = max {mapred.min.split.size, minSplitSize}
+splitSize = max (minSize, min(goalSize, dfs.block.size))
+
+一个task的reduce数量，由partition决定
+
