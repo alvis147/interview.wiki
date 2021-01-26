@@ -12,7 +12,7 @@ namenode管理文件系统的命名空间。命名空间树缓存在RAM，并持
 
 对于非ha集群。一个namenode和一个second namenode。当到达创建检查点时间或者edits日志大小达到限制，就开始创建检查点。（也可以在安全模式用savenamespace命令）
 创建检查点的过程。首先snn请求nn停止使用edits文件。暂时将新的写操作记录到一个新的问题。然后获取nn上的fsimage和edits文件。snn将fsimage载入内存，执行edites中的操作，创建新的fsimage。snn将新的fsimage发给nn。nn用新接收的fsimage替换旧的，用最开始写的新edits文件替换旧的。更新检查点时间。
-
+![](https://github.com/alvis147/interview/blob/main/image/hadoop/hdfs-ha.png)
 对于ha集群，一个active nn和一个standby namenode。 dn会将心跳和block汇报信息同时发给两个nn。dn直接收来在active nn的文件读写操作指令。为了保证两个nn状态同步， 他们都与journalnode进程单独通信。当active nn执行任何命名空间修改时，都会持久化的记录到jn中。snn可以从jn中读取。发生故障转移时，snn将确保将自己变更为active之前已经从jn读取所有编辑内容。jn是奇数个。zk负责保证在active nn失效时，转换状态。
 
 ## 3.hdfs的读写流程
