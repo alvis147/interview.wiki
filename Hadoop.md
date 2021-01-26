@@ -7,6 +7,8 @@
 reudce task会通过网络将各个数据收集进行reduce处理
 最后将数据保存或者显示，结束整个job
 
+![](https://github.com/alvis147/interview/blob/main/image/hadoop/hdfs-mr.png)
+
 ## 2.hadoop的架构
 namenode管理文件系统的命名空间。命名空间树缓存在RAM，并持久化到fsimage本地文件中。edits日志记录打开、关闭等操作文件或目录的操作。
 
