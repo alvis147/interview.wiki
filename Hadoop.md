@@ -18,7 +18,8 @@ namenode管理文件系统的命名空间。命名空间树缓存在RAM，并持
 ## 3.hdfs的读写流程
 **读流程**
 client通过filesystem对象的open方法打开要读取的文件。这个方法通过rpc调用namenode，获得每个文件的起止位置。对于每一个块，返回改块副本的datanode，根据与客户端的距离（网络拓扑结构）排序。远程调用返回一个支持文件定位的输入流对象 给客户端。 client对这个输入流调用read方法，连接最近的datanode，反复调用read方法将数据传到客户端。这样namenode只需要响应位置的请求（存储在内存中，非常高效）
-![](image/hdfs-read.png)
+![](https://github.com/alvis147/interview/blob/main/image/hdfs-read.png)
+
 1、首先调用FileSystem对象的open方法，其实获取的是一个DistributedFileSystem的实例。
 2、DistributedFileSystem通过RPC(远程过程调用)获得文件的第一批block的locations，同一block按照重复数会返回多个locations，这些locations按照hadoop拓扑结构排序，距离客户端近的排在前面。
 3、前两步会返回一个FSDataInputStream对象，该对象会被封装成 DFSInputStream对象，DFSInputStream可以方便的管理datanode和namenode数据流。客户端调用read方 法，DFSInputStream就会找出离客户端最近的datanode并连接datanode.
