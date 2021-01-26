@@ -61,3 +61,15 @@ splitSize = max (minSize, min(goalSize, dfs.block.size))
 
 一个task的reduce数量，由partition决定
 
+## 7.一个mr题目
+有网页url白名单A（1亿）和黑名单B（1亿），标记出数据源C（10亿）每条记录对应的名单情况。
+输入：
+path-A：url1 \t white
+path-A：url2 \t white
+path-B：url2 \t black
+path-B：url3 \t black
+path-C：url1
+path-C：url3
+
+输出：
+url1 \t {'white': true, 'black': true}
