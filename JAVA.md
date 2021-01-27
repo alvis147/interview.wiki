@@ -29,3 +29,14 @@ tostring
 ## 6.类加载过程  （为什么多个加载器）
 ## 7.双亲委托机制 解决了什么场景，为什么设计双亲
 ## 8.g1垃圾回收
+## 9.几种创建多线程的方法
+继承Thread类
+实现Runnable接口
+实现Callable接口通过FutureTask包装器来创建Thread线程
+使用ExecutorService、Callable、Future实现有返回结果的多线程。
+
+Runnable和Callable的区别和用法：
+Runnable执行方法是run(),Callable是call()
+实现Runnable接口的任务线程无返回值；实现Callable接口的任务线程能返回执行结果
+call方法可以抛出异常，run方法若有异常只能在内部消化
+
