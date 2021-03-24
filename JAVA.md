@@ -64,3 +64,7 @@ call方法可以抛出异常，run方法若有异常只能在内部消化
 乐观锁
 优点：并发能力高，不给数据加锁，可大量线程并发操作;
 缺点：麻烦，每次更新的时候，都要先比对版本号，然后可能需要重新加载数据，再次修改，再次更改……这个过程可能需要重复多次；
+
+## 12. java并发之AQS锁
+谈到并发，不得不谈ReentrantLock；而谈到ReentrantLock，不得不谈AbstractQueuedSynchronizer（AQS）！
+类如其名，抽象的队列式的同步器，AQS定义了一套多线程访问共享资源的同步器框架，许多同步类实现都依赖于它，如常用的ReentrantLock/Semaphore/CountDownLatch。
