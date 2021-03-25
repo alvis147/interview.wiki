@@ -30,3 +30,26 @@ Zookeeper通过集群的方式来做到高可用，通过内存数据节点Znode
 3.集群管理，分布式集群中状态的监控和管理，使用Zookeeper来存储。
 4.Master选举，利用Zookeeper节点的全局唯一性，同时只有一个客户端能够创建成功的特点，可以作为Master选举使用，创建成功的则作为Master。
 5.分布式锁，利用Zookeeper创建临时顺序节点的特性
+
+## 6.watch监听机制和原理
+Zookeeper可以提供分布式数据的发布/订阅功能，依赖的就是Wather监听机制。
+客户端可以向服务端注册Wather监听，服务端的指定事件触发之后，就会向客户端发送一个事件通知。
+他有几个特性：
+
+1一次性：一旦一个Wather触发之后，Zookeeper就会将它从存储中移除
+2客户端串行：客户端的Wather回调处理是串行同步的过程，不要因为一个Wather的逻辑阻塞整个客户端
+3轻量：Wather通知的单位是WathedEvent，只包含通知状态、事件类型和节点路径，不包含具体的事件内容，具体的时间内容需要客户端主动去重新获取数据
+
+主要流程如下：
+
+1客户端向服务端注册Wather监听
+2保存Wather对象到客户端本地的WatherManager中
+3服务端Wather事件触发后，客户端收到服务端通知，从WatherManager中取出对应Wather对象执行回调逻辑
+
+## 7.zookeeper如何保证数据一致性
+Zookeeper通过ZAB原子广播协议来实现数据的最终顺序一致性，他是一个类似2PC两阶段提交的过程
+由于Zookeeper只有Leader节点可以写入数据，如果是其他节点收到写入数据的请求，则会将之转发给Leader节点
+主要流程：
+1.Leader收到请求之后，将它转换为一个proposal提议，并且为每个提议分配一个全局唯一递增的事务ID：zxid，然后把提议放入到一个FIFO的队列中，按照FIFO的策略发送给所有的Follower
+2.Follower收到提议之后，以事务日志的形式写入到本地磁盘中，写入成功后返回ACK给Leader
+3.Leader在收到超过半数的Follower的ACK之后，即可认为数据写入成功，就会发送commit命令给Follower告诉他们可以提交proposal了
