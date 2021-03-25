@@ -70,3 +70,12 @@ Leader的选举可以分为两个方面，同时选举主要包含事务zxid和m
 1. leader宕机之后，非observer节点都会把自己的状态修改为LOOKING状态，然后重新进入选举流程
 1. 生成投票信息(myid,zxid)，同样，第一轮的投票大家都会把票投给自己，然后把投票信息广播出去
 1. 接下来的流程和上面的选举是一样的，都会优先以zxid，然后选择myid，最后统计投票信息，修改节点状态，选举结束
+
+**选举之后进行数据同步**
+Zookeeper在选举之后，Follower和Observer（统称为Learner）就会去向Leader注册，然后就会开始数据同步的过程。
+
+数据同步包含3个主要值和4种形式。
+
+PeerLastZxid：Learner服务器最后处理的ZXID
+minCommittedLog：Leader提议缓存队列中最小ZXID
+maxCommittedLog：Leader提议缓存队列中最大ZXID
