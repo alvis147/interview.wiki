@@ -45,6 +45,13 @@ client首先通过DistributedFileSystem的create方法指明一个预创建的�
 6.客户端完成写数据后，调用close方法关闭写入流。
 7.DataStreamer 把剩余的包都刷到 pipeline 里，然后等待 ack 信息，收到最后一个 ack 后，通知 DataNode 把文件标示为已完成。
 
+**一些细节**
+* 请求和应答是使用RPC的方式，客户端通过ClientProtocol与namenode通信，namenode和datanode之间使用DatanodeProtocol交互。在设计上，namenode不会主动发起RPC，而是响应来自客户端或 datanode 的RPC请求。客户端和datanode之间是使用socket进行数据传输，和namenode之间的交互采用nio封装的RPC
+* HDFS有自己的序列化协议
+* 在数据块传输成功后但客户端没有告诉namenode之前如果namenode宕机那么这个数据块就会丢失
+* 在流式复制时，逐级传输和响应采用响应队列来等待传输结果。队列响应完成后返回给客户端
+* 在流式复制时如果有一台或两台（不是全部）没有复制成功，不影响最后结果，只不过datanode会定期向namenode汇报自身信息。如果发现异常namenode会指挥datanode删除残余数据和完善副本。如果副本数量少于某个最小值就会进入安全模式
+
 ## 4.yarn的资源调度
 client向rm申请资源，rm启动一个container，container中运行一个applicationManager。applicationManager找一个nm启动application master，计算任务需要的资源，app master 向 appmanager申请资源，rm 的 scheduler将资源封装后发给app master，app master 再分配到各个nm，各个nm收到资源后开始执行task，task将执行结果反馈给app master，app master再将结果反馈给app manager。
 这样的结构就是资源双层调度模型，一层yarn实现，一层是具体的工作引擎实现，这样便于yarn和应用实现、优化、升级自己的调度策略
