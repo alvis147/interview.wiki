@@ -52,6 +52,8 @@ client首先通过DistributedFileSystem的create方法指明一个预创建的�
 * 在流式复制时，逐级传输和响应采用响应队列来等待传输结果。队列响应完成后返回给客户端
 * 在流式复制时如果有一台或两台（不是全部）没有复制成功，不影响最后结果，只不过datanode会定期向namenode汇报自身信息。如果发现异常namenode会指挥datanode删除残余数据和完善副本。如果副本数量少于某个最小值就会进入安全模式
 
+安全模式：Namenode启动后会进入一个称为安全模式的特殊状态。处于安全模式的Namenode是不会进行数据块的复制的。Namenode从所有的 Datanode接收心跳信号和块状态报告。块状态报告包括了某个Datanode所有的数据块列表。每个数据块都有一个指定的最小副本数。当Namenode检测确认某个数据块的副本数目达到这个最小值，那么该数据块就会被认为是副本安全(safely replicated)的；在一定百分比（这个参数可配置）的数据块被Namenode检测确认是安全之后（加上一个额外的30秒等待时间），Namenode将退出安全模式状态。接下来它会确定还有哪些数据块的副本没有达到指定数目，并将这些数据块复制到其他Datanode上
+
 ## 4.yarn的资源调度
 client向rm申请资源，rm启动一个container，container中运行一个applicationManager。applicationManager找一个nm启动application master，计算任务需要的资源，app master 向 appmanager申请资源，rm 的 scheduler将资源封装后发给app master，app master 再分配到各个nm，各个nm收到资源后开始执行task，task将执行结果反馈给app master，app master再将结果反馈给app manager。
 这样的结构就是资源双层调度模型，一层yarn实现，一层是具体的工作引擎实现，这样便于yarn和应用实现、优化、升级自己的调度策略
